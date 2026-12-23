@@ -1,0 +1,82 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <link rel="stylesheet" href="styles.css">
+    <title>Audio Visualizer</title>
+</head>
+<body>
+    <canvas id="canvas" width="800" height="550"></canvas>
+    <input type="file" id="file" accept="audio/*">
+    <audio id="audio" controls></audio>
+    <script>
+        const file = document.getElementById("file"); // file uploader
+        const audio = document.getElementById("audio"); // you play audio through this
+        const canvas = document.getElementById("canvas"); // the tag we draw our visualizer to
+        const ctx = canvas.getContext("2d"); // allows us to draw to the canvas
+        file.onchange = () => { // makes the function run whenever you upload a file
+            if (!file.files.length) return; // only run if a file was selected
+
+            audio.src = URL.createObjectURL(file.files[0]); // turn your audio into usable data for your script
+        };
+        let audioCtx; // lets us interact with the browser's audio
+        let analyzer; // the audio analyzer!
+        let analyzers = [];
+        const sizes = [
+            32768, 16384, 8192, 4096, 2048, 1024, 512, 256, 128, 64, 32
+        ]
+        let data; // frequency data
+        audio.onplay = () => { // upon playing the song
+            if (!audioCtx) { // make sure everything is only initialized once
+                audioCtx = new AudioContext(); // if the browser-audio connection doesn't exist, create it!
+
+                const source = audioCtx.createMediaElementSource(audio); // audio source
+                
+                sizes.forEach(size => {
+                    const analyzer = audioCtx.createAnalyser();
+                    analyzer.fftSize = size;
+                    source.connect(analyzer);
+                    analyzers.push({
+                        analyzer: analyzer,
+                        data: new Uint8Array(analyzer.fftSize)
+                    })
+                })
+
+                source.connect(audioCtx.destination); // connect analyzer to the audio 
+
+                draw();
+            }
+
+            audioCtx.resume();
+        };
+
+        function draw() { // define a function called 'draw'
+
+            ctx.clearRect(0, 0, canvas.width, canvas.height); // clear any other rectangles
+            
+            analyzers.forEach((item, index) => {
+                item.analyzer.getByteTimeDomainData(item.data);
+                ctx.beginPath();
+                const sliceWidth = canvas.width / item.data.length
+                const centerY = 30 + index * 50;
+                for (let i = 0; i < item.data.length; i++) {
+                    const v = (item.data[i] - 128) / 128;
+                    const y = centerY - v * 15;
+                    const x = i * sliceWidth;
+
+                    if (i === 0) {
+                        ctx.moveTo(x, y);
+                    } else {
+                        ctx.lineTo(x, y);
+                    }
+                }
+            ctx.strokeStyle = "white";
+            ctx.lineWidth = 1.5;
+            ctx.stroke();
+            });
+            requestAnimationFrame(draw);
+        }
+    </script>
+</body>
+</html>
